@@ -764,7 +764,7 @@ namespace DarkModeForms
                         //e.DrawText();
 
                         //Draws the Column's Text
-                        using (SolidBrush backBrush = new SolidBrush(OScolors.ControlLight))
+                        using (SolidBrush backBrush = new SolidBrush(OScolors.Header))
                         {
                             using (SolidBrush foreBrush = new SolidBrush(OScolors.TextActive))
                             {
@@ -803,6 +803,10 @@ namespace DarkModeForms
 
                     Mode = IsDarkMode ? "DarkMode_Explorer" : "ClearMode_Explorer";
                     SetWindowTheme(control.Handle, Mode, null);
+
+                    IntPtr headerHandle = GetHeaderControl(lView);
+                    if (headerHandle != IntPtr.Zero)
+                        SetWindowTheme(headerHandle, IsDarkMode ? "DarkMode_ItemsView" : "ItemsView", null);
                 }
 
             }
@@ -938,7 +942,7 @@ namespace DarkModeForms
                 DwmGetColorizationParameters(ref colors);
 
                 //get the theme --> only if Windows 10 or newer
-                if (IsWindows10orGreater())
+                if (OSVersion.IsWindows10_OrGreater())
                 {
                     var color = colors.ColorizationColor;
 
@@ -970,7 +974,7 @@ namespace DarkModeForms
             DwmGetColorizationParameters(ref colors);
 
             //get the theme --> only if Windows 10 or newer
-            if (IsWindows10orGreater())
+            if (OSVersion.IsWindows10_OrGreater())
             {
                 var color = colors.ColorizationColor;
 
@@ -1015,7 +1019,7 @@ namespace DarkModeForms
                 _ret.Primary = Color.FromArgb(3, 218, 198);   //<- Verde Pastel
                 _ret.Secondary = Color.MediumSlateBlue;         //<- Magenta Claro
 
-
+                _ret.Header = OSVersion.IsWindows11_OrGreater() ? Color.FromArgb(25, 25, 25) : Color.FromArgb(32, 32, 32);
             }
 
             return _ret;
@@ -1170,7 +1174,7 @@ namespace DarkModeForms
 
                   SetWindowTheme:     https://learn.microsoft.com/en-us/windows/win32/api/uxtheme/nf-uxtheme-setwindowtheme
                   Causes a window to use a different set of visual style information than its class normally uses. Fix for Scrollbars!
-                 */
+            */
             int[] DarkModeOn = IsDarkMode ? new[] { 0x01 } : new[] { 0x00 }; //<- 1=True, 0=False
             string Mode = IsDarkMode ? "DarkMode_Explorer" : "ClearMode_Explorer";
 
@@ -1184,36 +1188,6 @@ namespace DarkModeForms
                 if (child.Controls.Count != 0)
                     ApplySystemDarkTheme(child, IsDarkMode);
             }
-        }
-
-        private static bool IsWindows10orGreater()
-        {
-            if (WindowsVersion() >= 10)
-                return true;
-            else
-                return false;
-        }
-
-        private static int WindowsVersion()
-        {
-            //for .Net4.8 and Minor
-            int result;
-            try
-            {
-                var reg = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
-                string[] productName = reg.GetValue("ProductName").ToString().Split((char)32);
-                int.TryParse(productName[1], out result);
-            }
-            catch (Exception)
-            {
-                OperatingSystem os = Environment.OSVersion;
-                result = os.Version.Major;
-            }
-
-            return result;
-
-            //fixed .Net6
-            //return System.Environment.OSVersion.Version.Major;
         }
 
         private static Color GetReadableColor(Color backgroundColor)
@@ -1313,6 +1287,8 @@ namespace DarkModeForms
         public Color SecondaryDark { get { return ControlPaint.Dark(Secondary); } }
 
         public Color SecondaryLight { get { return ControlPaint.Light(Secondary); } }
+
+        public Color Header { get; set; } = SystemColors.Window;
     }
 
     /* Custom Renderers for Menus and ToolBars */
@@ -1715,5 +1691,58 @@ namespace DarkModeForms
         /// whether the last theme applied was dark
         /// </summary>
         public bool LastThemeAppliedIsDark { get; set; }
+    }
+
+    /// <summary>
+    /// Get the current Windows Operating System Version.
+    /// </summary>
+    /// <remarks>Reduced version of <a href="https://github.com/dotnet/winforms">dotnet/winforms</a> .NET 10 implementation. (.NET Foundation, MIT license)</remarks>
+    public static class OSVersion
+    {
+
+        public static bool IsWindows8_OrGreater()
+            => OperatingSystem.IsWindowsVersionAtLeast(major: 6, minor: 2);
+
+        public static bool IsWindows10_OrGreater()
+            => OperatingSystem.IsWindowsVersionAtLeast(major: 10, build: 10240);
+
+        public static bool IsWindows11_OrGreater()
+            => OperatingSystem.IsWindowsVersionAtLeast(major: 10, build: 22000);
+
+        public static bool IsWindows11_22H2OrGreater()
+            => OperatingSystem.IsWindowsVersionAtLeast(major: 10, build: 22621);
+
+        /// <summary>
+        /// Reduced version of <a href="https://github.com/dotnet/runtime">dotnet/runtime</a> .NET 10 implementation. (.NET Foundation, MIT license)
+        /// </summary>
+        private class OperatingSystem
+        {
+            public static bool IsWindows() => true;
+
+            /// <summary>
+            /// Check for the Windows version (returned by 'RtlGetVersion') with a >= version comparison. Used to guard APIs that were added in the given Windows release.
+            /// </summary>
+            public static bool IsWindowsVersionAtLeast(int major, int minor = 0, int build = 0, int revision = 0)
+                => IsWindows() && IsOSVersionAtLeast(major, minor, build, revision);
+
+            private static bool IsOSVersionAtLeast(int major, int minor, int build, int revision)
+            {
+                Version current = Environment.OSVersion.Version;
+
+                if (current.Major != major)
+                    return current.Major > major;
+                if (current.Minor != minor)
+                    return current.Minor > minor;
+
+                // Unspecified build component is to be treated as zero
+                int currentBuild = current.Build < 0 ? 0 : current.Build;
+                if (currentBuild != build)
+                    return currentBuild > build;
+
+                // Unspecified revision component is to be treated as zero
+                int currentRevision = current.Revision < 0 ? 0 : current.Revision;
+                return currentRevision >= revision;
+            }
+        }
     }
 }
